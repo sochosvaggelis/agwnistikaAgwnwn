@@ -222,9 +222,12 @@ function useDefaultSelection(players: Player[] | undefined) {
   useEffect(() => {
     if (!players) return
     const fresh = players.filter(p => !seen.current.has(p.id!)).map(p => p.id!)
-    seen.current = new Set(players.map(p => p.id!))
+    const shown = new Set(players.map(p => p.id!))
+    seen.current = shown
+    // Only the players listed can stay picked: after switching opponent, the previous team's players
+    // must not ride along unseen into the new game's roster
     setSelected(prev => {
-      const next = new Set(prev ?? [])
+      const next = new Set([...(prev ?? [])].filter(id => shown.has(id)))
       for (const id of fresh) next.add(id)
       return next
     })
