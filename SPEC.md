@@ -17,7 +17,7 @@ Offline basketball statistics app for an Android tablet. One operator records fu
 | Shot entry | Court spot → player → action; each team has its own half court, always shown above its roster on the live screen with the team's shots so far (made/missed, like the game report); a Heatmap button next to each court switches that court to the zone heatmap; below it, quarter buttons (All, 1st–4th, and one button for all overtimes once there is one) show only that quarter's shots, on the heatmap too (added 2026-10-22); while a player is chosen for a play, their court shows only that player's shots, with their number and FG made/attempts beside it (changed 2026-10-22) |
 | Chaining | Skippable follow-up prompts (see Input flow) |
 | Opponents | Saved reusable teams, or create one at game time and keep it |
-| Players | A player is one record (its id), whatever number they wear (added 2026-11-14). A different number in one game is stored on that game, set from "Numbers in this game" in the live substitution window or on the game page; that game's screens and PDF show it, and all stats stay together. Adding a player whose name the team already has (accents, case and word order ignored) asks first: in a live game it offers the existing player, in the number typed for this game. A team page flags players with the same name, and Merge makes two players one: the second's games and events go to the first, keeping the number worn in each game; refused when both played in the same game |
+| Players | A player is one record (its id), whatever number they wear (added 2026-11-14). A different number in one game is stored on that game, set from "Players in this game" in the live substitution window or on the game page; that game's screens and PDF show it, and all stats stay together. Adding a player whose name the team already has (accents, case and word order ignored) asks first: in a live game it offers the existing player, in the number typed for this game. A team page flags players with the same name, and Merge makes two players one: the second's games and events go to the first, keeping the number worn in each game; refused when both played in the same game. "Players in this game" also leaves a player out of one game (added 2026-11-28): gone from that game's roster and screens, still in the team, and put back with one tap; a player with events in the game stays in it |
 | Team colors | Each team has up to two optional colors, set on its page (added 2026-10-30). A swatch of them goes next to the team's name everywhere, and in a game each side is shown in its team's color instead of the fixed home blue / away orange: scores, rosters, team-foul lights, play-by-play, the PDF. Where a color doesn't read on the background (light, dark theme, navy scoreboard), the team's other color is used if the main one is white, gray or black, else the main one made darker or lighter. When both teams' colors look alike, my team (else the home team) keeps its own and the other team takes its other color, else a default. Team-foul lights never look like the red 5th light |
 | Fouls | Type: personal / shooting / offensive / technical / unsportsmanlike + fouled player |
 | Extras | Coach/bench technicals, FIBA PIR (exact, via prompts) |
@@ -49,6 +49,17 @@ Offline basketball statistics app for an Android tablet. One operator records fu
 5. Team-level button: coach/bench technical.
    - Substitution (in place of a sixth player): tap who goes out and who comes in, with the time left in the period. Stored as SUB_OUT/SUB_IN events in one undo group; the starting five are SUB_IN events. The button turns red while a fouled-out player is still on the court.
 6. Undo the last event; edit or delete any event from the play-by-play log.
+   - In the live log (added 2026-11-28), ✎ edits a whole play (undo group): the player of each event, 2PT/3PT, made/missed,
+     foul type, who was fouled, coach/bench, and a substitution's time; an event can be taken out of the play, a substitution
+     only goes whole. The choices are the players on the court just before the play. Parts that belong together follow:
+     a block is on the shooter, a play's free throws are one shooter's, a rebound after a miss is offensive for the shooting
+     team and defensive for the other, an offensive foul's turnover is the fouler's (and an offensive foul stays one).
+   - A play that could never have been entered live is not saved (an assist without a teammate's basket or on one's own,
+     a block on a made shot, a rebound after a made shot, an offensive foul without the turnover).
+   - What the edit changes for the rest of the game is listed before saving (someone going out who isn't on the court,
+     coming in who is, more than five on it, plays by or on players not on it), and saving then needs "Save anyway":
+     fixing a wrong substitution can take more than one edit. Only problems the edit brings count, not ones already there.
+   - Not while a play is being entered. Saving is refused when the stored play changed since the edit began.
 
 ## FIBA foul logic
 

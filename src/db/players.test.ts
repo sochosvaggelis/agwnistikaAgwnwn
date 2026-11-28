@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asInGame, mergedGame, playersNamed, sameNameGroups, samePlayerName, withGameNumber } from './players'
+import { asInGame, mergedGame, playersNamed, sameNameGroups, samePlayerName, withGameNumber, withoutPlayer, withPlayer } from './players'
 import { parseQuickPlayers } from './repo'
 import type { Player } from './types'
 
@@ -47,6 +47,24 @@ describe('players', () => {
 
   it('refuses to merge two players who played in the same game', () => {
     expect(() => mergedGame({ roster: { home: [1, 2], away: [] } }, player(2, '24', 'A'), player(1, '7', 'A'))).toThrow('both-in-game')
+  })
+
+  it('leaves a player out of one game, with the number worn there', () => {
+    const game = { roster: { home: [1, 2], away: [9, 122] }, numbers: { 122: '16', 9: '4' } }
+    expect(withoutPlayer(game, 122, [{ playerId: 9 }])).toEqual({ roster: { home: [1, 2], away: [9] }, numbers: { 9: '4' } })
+    expect(withoutPlayer({ roster: { home: [1], away: [] } }, 5, [])).toEqual({ roster: { home: [1], away: [] }, numbers: {} })
+  })
+
+  it('keeps in a game a player who did something in it, or had something done to them', () => {
+    const game = { roster: { home: [1, 2], away: [9] } }
+    expect(() => withoutPlayer(game, 2, [{ playerId: 2 }])).toThrow('has-events')
+    expect(() => withoutPlayer(game, 9, [{ playerId: 1, targetPlayerId: 9 }])).toThrow('has-events')
+  })
+
+  it('puts a player back in a game once', () => {
+    const game = { roster: { home: [1], away: [9] } }
+    expect(withPlayer(game, 'away', 122)).toEqual({ home: [1], away: [9, 122] })
+    expect(withPlayer(game, 'away', 9)).toBe(game.roster)
   })
 
   it('reads a quick roster entry', () => {

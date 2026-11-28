@@ -442,3 +442,22 @@
 .sub-time label { flex: 0 0 240px; }
 .sub-time p { flex: 1; margin: 18px 0 0; }
 .clock-big { font-size: 3rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* ---------- edit a play from the log ---------- */
+.play-edit { display: grid; gap: 8px; }
+.play-edit-row {
+  display: grid; grid-template-columns: 130px 1fr auto; gap: 12px; align-items: end;
+  padding: 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--home); border-radius: 10px;
+}
+.play-edit-row.side-away { border-left-color: var(--away); }
+.play-edit-row.removed { opacity: 0.55; }
+.play-edit-row.removed .play-edit-fields { text-decoration: line-through; }
+.play-edit-what { display: grid; gap: 2px; align-self: center; }
+.play-edit-what .muted { font-size: 0.8rem; }
+.play-edit-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; min-width: 0; }
+.play-edit-fields label { display: grid; gap: 4px; font-size: 0.85rem; }
+.play-edit-fields label.grow { flex: 1 1 220px; }
+.play-edit-problems { margin-top: 12px; padding: 10px 12px; border-radius: 10px; }
+.play-edit-problems ul { margin: 6px 0 0; padding-left: 20px; }
+.play-edit-problems.error { background: var(--danger-soft); }
+.play-edit-problems.warning { background: var(--warn-soft); }

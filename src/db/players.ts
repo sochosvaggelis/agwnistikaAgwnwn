@@ -1,4 +1,4 @@
-import type { Game, Player, Side } from './types'
+import type { Game, GameEvent, Player, Side } from './types'
 
 /** A name reduced to what tells people apart: no accents, no case, words in any order ("Νάνος Γιάννης" = "ΓΙΑΝΝΗΣ ΝΑΝΟΣ") */
 function nameKey(name: string): string {
@@ -62,4 +62,31 @@ export function mergedGame(game: Pick<Game, 'roster' | 'numbers'>, from: Player,
     roster: { ...game.roster, [side]: game.roster[side].map(id => (id === from.id ? into.id! : id)) },
     numbers: withGameNumber({ numbers }, into, worn),
   }
+}
+
+/** Whether a player did something in a game or had something done to them (fouled, blocked): then they were in it */
+export function hasGameEvents(events: Pick<GameEvent, 'playerId' | 'targetPlayerId'>[], playerId: number): boolean {
+  return events.some(e => e.playerId === playerId || e.targetPlayerId === playerId)
+}
+
+/**
+ * A game after a player is left out of it: gone from its roster, with the number worn there, but still in the team.
+ * Throws 'has-events' when they did something in the game, as those events need them.
+ */
+export function withoutPlayer(
+  game: Pick<Game, 'roster' | 'numbers'>, playerId: number, events: Pick<GameEvent, 'playerId' | 'targetPlayerId'>[],
+): Pick<Game, 'roster' | 'numbers'> {
+  if (hasGameEvents(events, playerId)) throw new Error('has-events')
+  const numbers = { ...game.numbers }
+  delete numbers[playerId]
+  return {
+    roster: { home: game.roster.home.filter(id => id !== playerId), away: game.roster.away.filter(id => id !== playerId) },
+    numbers,
+  }
+}
+
+/** A game's roster with a player of the side's team back in it; unchanged when they are already in the game */
+export function withPlayer(game: Pick<Game, 'roster'>, side: Side, playerId: number): Game['roster'] {
+  if (game.roster.home.includes(playerId) || game.roster.away.includes(playerId)) return game.roster
+  return { ...game.roster, [side]: [...game.roster[side], playerId] }
 }

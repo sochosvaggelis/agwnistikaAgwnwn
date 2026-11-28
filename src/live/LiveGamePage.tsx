@@ -4,11 +4,12 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import type { Game, GameEvent, Player, Side, Team } from '../db/types'
 import {
-  addPlayer, adjustClock, appendEvents, deleteEvents, deleteGroup, getGameEvents, playerLabel, prependEvents, setGameNumber, setPeriod,
-  sortPlayers, startClock, stopClock, undoLastGroup, updateGame,
+  addPlayer, adjustClock, appendEvents, deleteEvents, deleteGroup, getGameEvents, leaveOutOfGame, playerLabel, prependEvents, putInGame,
+  savePlay, setGameNumber, setPeriod, sortPlayers, startClock, stopClock, undoLastGroup, updateGame,
 } from '../db/repo'
 import { asInGame, numberInGame, playersNamed, withGameNumber } from '../db/players'
-import { GameNumbersModal } from '../components/GameNumbersModal'
+import { GamePlayersModal } from '../components/GamePlayersModal'
+import { EditPlayModal } from './EditPlayModal'
 import {
   acceptsSpot, advance, chosenPlayer, isEligible, markedSpot, type ActionKey, type Draft, type FlowContext, type Input, type Step,
 } from './flow'
@@ -73,7 +74,6 @@ function LiveGame({ game, events }: { game: Game; events: GameEvent[] }) {
     for (const p of players ?? []) if (p) m.set(p.id!, asInGame(p, { numbers: game.numbers }))
     return m
   }, [players, game.numbers])
-  const ownPlayers = useMemo(() => new Map((players ?? []).filter((p): p is Player => !!p).map(p => [p.id!, p])), [players])
   const roster = useMemo(() => ({
     home: sortPlayers(game.roster.home.map(i => playerMap.get(i)).filter((p): p is Player => !!p)),
     away: sortPlayers(game.roster.away.map(i => playerMap.get(i)).filter((p): p is Player => !!p)),
@@ -204,7 +204,8 @@ function LiveGame({ game, events }: { game: Game; events: GameEvent[] }) {
   useWakeLock()
 
   // ---------- modals ----------
-  type ModalState = null | 'log' | 'box' | 'clock' | { sub: Side } | { addTo: Side; thenSub?: boolean } | { numbers: Side }
+  type ModalState = null | 'log' | 'box' | 'clock' | { sub: Side } | { addTo: Side; thenSub?: boolean } | { gamePlayers: Side }
+    | { editPlay: number }
   const [opened, setModal] = useState<ModalState>(null)
   // A new game starts by picking the starting fives, until that window is saved or closed
   const [startersAsked, setStartersAsked] = useState(false)
@@ -358,6 +359,14 @@ function LiveGame({ game, events }: { game: Game; events: GameEvent[] }) {
               <li key={g[0].group}>
                 <span className="log-period">{periodLabel(g[0].period, lang)}{g[0].clockMs != null ? ` ${formatClock(g[0].clockMs)}` : ''}</span>
                 <span className={`log-text side-${g[0].side}`}>{g.map(e => describeEvent(e, playerMap, t)).join(' · ')}</span>
+                {/* Not while a play is being entered, as it may still be adding to its play */}
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setModal({ editPlay: g[0].group })}
+                  disabled={step.kind !== 'idle'}
+                  aria-label={t('live.editPlay')}
+                  title={step.kind !== 'idle' ? t('live.editPlayBusy') : t('live.editPlay')}
+                >✎</button>
                 <button
                   className="btn btn-ghost btn-sm"
                   onClick={() => confirm(t('common.areYouSure')) && enqueue(() => deleteGroup(gameId, g[0].group))}
@@ -382,6 +391,30 @@ function LiveGame({ game, events }: { game: Game; events: GameEvent[] }) {
           ))}
         </Modal>
       )}
+      {modal && typeof modal === 'object' && 'editPlay' in modal && (
+        <EditPlayModal
+          key={modal.editPlay}
+          game={game}
+          events={events}
+          group={modal.editPlay}
+          players={playerMap}
+          roster={roster}
+          teams={teams ?? []}
+          onSave={(original, edited) => {
+            const group = modal.editPlay
+            enqueue(async () => {
+              try {
+                await savePlay(gameId, group, original, edited)
+              } catch (e) {
+                if (e instanceof Error && e.message === 'play-changed') alert(t('editPlay.changed'))
+                else throw e
+              }
+            })
+            setModal('log')
+          }}
+          onClose={() => setModal('log')}
+        />
+      )}
       {modal === 'clock' && <ClockModal game={game} onClose={() => setModal(null)} enqueue={enqueue} />}
       {modal && typeof modal === 'object' && 'sub' in modal && (
         <SubModal
@@ -394,7 +427,7 @@ function LiveGame({ game, events }: { game: Game; events: GameEvent[] }) {
           stats={stats}
           onSave={(ins, outs, ms) => substitute(modal.sub, ins, outs, ms)}
           onAddPlayer={() => setModal({ addTo: modal.sub, thenSub: true })}
-          onNumbers={() => setModal({ numbers: modal.sub })}
+          onGamePlayers={() => setModal({ gamePlayers: modal.sub })}
           onClose={closeModal}
         />
       )}
@@ -429,14 +462,16 @@ function LiveGame({ game, events }: { game: Game; events: GameEvent[] }) {
           }}
         />
       )}
-      {modal && typeof modal === 'object' && 'numbers' in modal && (
-        <GameNumbersModal
+      {modal && typeof modal === 'object' && 'gamePlayers' in modal && (
+        <GamePlayersModal
           game={game}
-          sides={[modal.numbers]}
+          events={events}
+          sides={[modal.gamePlayers]}
           teams={teams ?? []}
-          players={ownPlayers}
           onSave={(player, number) => enqueue(() => setGameNumber(gameId, player, number))}
-          onClose={() => setModal({ sub: modal.numbers })}
+          onLeaveOut={player => enqueue(() => leaveOutOfGame(gameId, player.id!))}
+          onPutBack={(side, player) => enqueue(() => putInGame(gameId, side, player.id!))}
+          onClose={() => setModal({ sub: modal.gamePlayers })}
         />
       )}
     </div>
@@ -908,7 +943,7 @@ function AddPlayerModal({ team, onClose, onAdd, onUse }: {
 }
 
 /** Pick who goes out and who comes in, or the starting five when nobody is on the court yet. */
-function SubModal({ game, events, team, players, lineup, stats, onSave, onAddPlayer, onNumbers, onClose }: {
+function SubModal({ game, events, team, players, lineup, stats, onSave, onAddPlayer, onGamePlayers, onClose }: {
   game: Game
   events: GameEvent[]
   team?: Team
@@ -917,7 +952,8 @@ function SubModal({ game, events, team, players, lineup, stats, onSave, onAddPla
   stats: GameStats
   onSave: (ins: number[], outs: number[], clockMs: number | undefined) => void
   onAddPlayer: () => void
-  onNumbers: () => void
+  /** Who is in the game and the numbers they wear in it */
+  onGamePlayers: () => void
   onClose: () => void
 }) {
   const { t, lang } = useI18n()
@@ -961,7 +997,7 @@ function SubModal({ game, events, team, players, lineup, stats, onSave, onAddPla
       footer={
         <>
           <button className="btn" onClick={onAddPlayer}>＋ {t('teams.addPlayer')}</button>
-          <button className="btn" onClick={onNumbers}># {t('game.numbers')}</button>
+          <button className="btn" onClick={onGamePlayers}>☰ {t('game.players')}</button>
           <span className={`sub-count${count > 5 ? ' over' : ''}`}>{t('live.lineupCount', { n: count })}</span>
           <span style={{ flex: 1 }} />
           <button className="btn" onClick={onClose}>{t('common.cancel')}</button>

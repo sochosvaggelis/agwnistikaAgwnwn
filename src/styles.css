@@ -341,6 +341,9 @@ table { border-collapse: collapse; width: 100%; }
 .banner.same-name { flex-wrap: wrap; }
 .numbers-table .numbers-input { width: 90px; }
 .numbers-table input { width: 72px; }
+.numbers-table td.num { white-space: nowrap; }
+.left-out-head { margin: 12px 0 6px; color: var(--muted); font-size: 0.9rem; }
+.left-out { display: flex; flex-wrap: wrap; gap: 6px; }
 .same-name-choice { display: grid; gap: 8px; margin-top: 12px; }
 .same-name-choice p { margin: 0; }
 .simple-table td.num, .simple-table th.num { text-align: right; font-variant-numeric: tabular-nums; }

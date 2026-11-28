@@ -2,8 +2,9 @@ import Dexie from 'dexie'
 import { db, TABLES } from './db'
 import type { Competition, Game, GameEvent, Player, Side } from './types'
 import { availableKinds, competitionKind, sameName } from './competitions'
-import { mergedGame, withGameNumber } from './players'
+import { mergedGame, withGameNumber, withoutPlayer, withPlayer } from './players'
 import type { Draft } from '../live/flow'
+import { sameEvent } from '../live/editPlay'
 import { currentClockMs, DEFAULT_OT_MIN, DEFAULT_PERIOD_MIN, periodLengthMs } from '../stats/rules'
 import { isHexColor, MAX_TEAM_COLORS } from '../teamColors'
 
@@ -129,6 +130,22 @@ export async function setGameNumber(gameId: number, player: Player, number: stri
   await db.transaction('rw', db.games, async () => {
     const game = await db.games.get(gameId)
     if (game) await updateGame(gameId, { numbers: withGameNumber(game, player, number) })
+  })
+}
+
+/** Leave a player out of one game, keeping them in the team. Throws 'has-events' when they did something in it. */
+export async function leaveOutOfGame(gameId: number, playerId: number) {
+  await db.transaction('rw', db.games, db.events, async () => {
+    const game = await db.games.get(gameId)
+    if (game) await updateGame(gameId, withoutPlayer(game, playerId, await db.events.where('gameId').equals(gameId).toArray()))
+  })
+}
+
+/** Put a player of the side's team back in one game */
+export async function putInGame(gameId: number, side: Side, playerId: number) {
+  await db.transaction('rw', db.games, async () => {
+    const game = await db.games.get(gameId)
+    if (game) await updateGame(gameId, { roster: withPlayer(game, side, playerId) })
   })
 }
 
@@ -289,6 +306,24 @@ export async function deleteGroup(gameId: number, group: number) {
 
 export async function updateEvent(id: number, changes: Partial<GameEvent>) {
   await db.events.update(id, changes)
+}
+
+/**
+ * Store an edited play: its changed events, and the ones taken out of it deleted. Throws 'play-changed' when the stored
+ * play is no longer the one the edit started from, so nothing stored meanwhile is overwritten.
+ */
+export async function savePlay(gameId: number, group: number, original: GameEvent[], edited: GameEvent[]) {
+  await db.transaction('rw', db.events, async () => {
+    const stored = await db.events.where('[gameId+group]').equals([gameId, group]).toArray()
+    const before = new Map(original.map(e => [e.id!, e]))
+    if (stored.length !== original.length || stored.some(e => !before.has(e.id!) || !sameEvent(e, before.get(e.id!)!))) {
+      throw new Error('play-changed')
+    }
+    if (edited.some(e => !before.has(e.id!) || e.group !== group || e.gameId !== gameId)) throw new Error('play-changed')
+    const kept = new Set(edited.map(e => e.id!))
+    await db.events.bulkDelete(original.filter(e => !kept.has(e.id!)).map(e => e.id!))
+    await db.events.bulkPut(edited.filter(e => !sameEvent(e, before.get(e.id!)!)))
+  })
 }
 
 // ---------- clock & periods ----------
